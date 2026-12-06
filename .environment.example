@@ -1,2 +1,0 @@
-GEMINI_API_KEY="chave_api_do_gemini"
-DATABASE_URL="postgresql+psycopg2://user:passwd@localhost:5432/database_name"

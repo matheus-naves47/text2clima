@@ -1,13 +1,22 @@
-# Variáveis de ambiente
+# Ambiente virtual e segredos
+.venv/
+env/
+.env
+.env.*
+!.env.example
 .environment
 
-# Ambientes virtuais
-env/
-
-# Arquivos de cache do Python e Jupyter
+# Cache Python, empacotamento e testes
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 .ipynb_checkpoints/
 
-# Streamlit
+# Streamlit local
 .streamlit/
+
+# Logs e saídas temporárias
+*.log
+*.out

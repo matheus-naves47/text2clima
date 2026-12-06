@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "text2clima"
+version = "0.2.0"
+description = "Agente conversacional Text-to-SQL auditável para séries climáticas municipais no PostgreSQL (climate-database-sql)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "altair>=5.0.0",
+    "google-genai>=1.0.0",
+    "pandas>=2.2.0",
+    "psycopg2-binary>=2.9.9",
+    "pyarrow>=17.0.0",
+    "pydantic>=2.7.0",
+    "python-dotenv>=1.0.1",
+    "PyYAML>=6.0.1",
+    "SQLAlchemy>=2.0.30",
+    "sqlglot>=25.0.0",
+    "streamlit>=1.40.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+text2clima = "text2clima.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "integration: testes de integração que exigem acesso ao banco climate_db_sample",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
