@@ -1,0 +1,125 @@
+# Conjunto de avaliação (eval set) Text-to-SQL do Text2Clima.
+# Execute com: text2clima eval --mode sample  ou  text2clima eval --mode full
+
+cases:
+  - id: varginha_pr_1961
+    modes: [sample, full]
+    question: "Qual foi a precipitação acumulada em Varginha/MG em 1961?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 5
+
+  - id: varginha_sem_acento_goiania_2024
+    modes: [sample, full]
+    question: "Qual foi a temperatura média e máxima em Goiania/GO em 2024?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 5
+
+  - id: londrina_mensal_1961
+    modes: [sample, full]
+    question: "Mostre a precipitação mensal acumulada em Londrina/PR em 1961."
+    expected_datasets: ["br-dwgd"]
+    min_rows: 12
+    max_rows_expected: 12
+
+  - id: comparacao_brdwgd_cmip6_1961
+    modes: [sample, full]
+    question: "Compare a temperatura máxima média em Varginha/MG em 1961 entre BR-DWGD e CMIP6 MM-ENSEMBLE."
+    expected_datasets: ["br-dwgd", "cmip6-historical-mm-ensemble"]
+    min_rows: 2
+    max_rows_expected: 4
+
+  - id: cmip6_variavel_indisponivel_eto
+    modes: [sample, full]
+    question: "Qual foi a evapotranspiração (ETo) média em Varginha/MG em 1961 no CMIP6 MM-ENSEMBLE?"
+    expect_clarification: true
+
+  - id: homonimo_bonito_sem_uf
+    modes: [sample, full]
+    question: "Qual foi a temperatura máxima média em Bonito em 1961?"
+    expect_clarification: true
+
+  - id: homonimo_bonito_followup_uf
+    modes: [sample, full]
+    turns:
+      - "Qual foi a precipitação total em Bonito em 1961?"
+      - "MS"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 0
+
+  - id: municipio_fora_da_grade_noronha
+    modes: [sample, full]
+    question: "Qual foi a precipitação total em Fernando de Noronha/PE em 1961?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 0
+    max_rows_expected: 1
+
+  - id: catalogo_datasets_carregados
+    modes: [sample, full]
+    question: "Quantos municípios estão cadastrados em Minas Gerais?"
+    min_rows: 1
+    max_rows_expected: 1
+
+  - id: acarau_nulos_vento_1961
+    modes: [sample, full]
+    question: "Quantos dias em 1961 têm velocidade do vento nula em Acaraú/CE no BR-DWGD?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 2
+
+  - id: followup_ano_seguinte
+    modes: [full]
+    turns:
+      - "Qual foi a precipitação acumulada em Campinas/SP em 2020?"
+      - "E em 2021?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 5
+
+  - id: climatologia_anual_30_anos
+    modes: [full]
+    question: "Qual foi a média anual de precipitação acumulada em Campinas/SP entre 1991 e 2020?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 2
+
+  - id: inverno_hemisferio_sul
+    modes: [full]
+    question: "Qual foi a temperatura mínima média em São Joaquim/SC no inverno de 2021?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 5
+
+  - id: top10_mg_tmax_2023
+    modes: [full]
+    question: "Quais foram os 10 municípios de Minas Gerais com maior temperatura máxima média em 2023?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 10
+    max_rows_expected: 10
+
+  - id: comparacao_serie_anual_2000_2014
+    modes: [full]
+    question: "Compare a temperatura máxima média anual em Londrina/PR de 2000 a 2014 entre BR-DWGD e CMIP6 MM-ENSEMBLE."
+    expected_datasets: ["br-dwgd", "cmip6-historical-mm-ensemble"]
+    min_rows: 28
+    max_rows_expected: 32
+
+  - id: regiao_ibge_sudeste_2022
+    modes: [full]
+    question: "Qual foi a temperatura média por estado na região Sudeste em 2022?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 4
+    max_rows_expected: 4
+
+  - id: gcm_nao_carregado_mri
+    modes: [full]
+    question: "Qual foi a chuva em Varginha/MG em 2010 no modelo CMIP6 MRI-ESM2-0?"
+    expect_clarification: true
+
+  - id: extremo_diario_com_data
+    modes: [full]
+    question: "Qual foi o dia mais quente registrado em Cuiabá/MT entre 2015 e 2023?"
+    expected_datasets: ["br-dwgd"]
+    min_rows: 1
+    max_rows_expected: 5
