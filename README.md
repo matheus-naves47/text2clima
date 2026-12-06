@@ -1,77 +1,149 @@
-# Text2Clima - Acesso a Dados Climáticos via ChatBot
+# Text2Clima (`text2clima`)
 
-![Python](https://img.shields.io/badge/Python-3.15-blue?logo=python&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Data_Warehouse-informational?logo=postgresql)
-![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit&logoColor=white)
-![LangChain](https://img.shields.io/badge/LangChain-Orchestration-green)
-![Gemini](https://img.shields.io/badge/Google_Gemini-3.5_Flash_Lite-orange?logo=google)
+Agente conversacional **Text-to-SQL auditável (*white-box*)**, CLI e interface **Streamlit** para consultas em linguagem natural sobre séries climáticas diárias municipais do Brasil armazenadas em PostgreSQL.
 
+Este repositório compõe a **camada de consumo conversacional** de um ecossistema de três projetos integrados:
 
-# Funcionamento
+1. [`climate-gridded-pipelines`](https://github.com/matheus-naves47/climate-gridded-pipelines) — extração espacial em grade (**NetCDF → Apache Parquet**) em R + Python com schema canônico `snake_case`.
+2. [`climate-database-sql`](https://github.com/matheus-naves47/climate-database-sql) — banco analítico em **PostgreSQL** particionado por década com 27 UFs, **5.571 municípios oficiais do IBGE** e séries multi-dataset (**BR-DWGD 1961–2024** e **CMIP6 Historical `MM-ENSEMBLE` 1961–2014**, além de 10 GCMs catalogados sob demanda).
+3. **`text2clima`** *(este repositório)* — tradutor de perguntas em português para SQL somente leitura validado por AST, síntese científica, gráficos interativos e exportação em CSV/Parquet.
 
-![til](images/text2clima.gif)
+> O protótipo inicial (focado no banco simplificado de regiões de cafés especiais) está preservado na tag Git [`v0.1-prototype`](../../tree/v0.1-prototype).
 
-O objetivo é facilitar o acesso aos dados climáticos históricos do conjunto BR-DWGD (Brazilian Daily Weather Gridded Data), com foco inicial nas regiões produtoras de cafés especiais do Brasil. Posteriormente, outras bases rotineiramente utilizadas em pesquisas climáticas serão integradas ao projeto. 
+---
 
-No repositório, encontra-se a construção de uma interface que será acoplada um modelo de linguagem (LLM) para permitir consultas ao banco de dados utilizando linguagem natural.
+## Arquitetura
 
-## Contexto
-A extração dos dados na íntegra ou de recortes específicos, exige conhecimento técnico em programação ou SQL.
+```mermaid
+flowchart LR
+    UI["Streamlit UI / CLI<br/>text2clima"] --> AG["Text2ClimaAgent<br/>Memória + Autocorreção"]
+    AG --> RES["MunicipalityIndex<br/>5.571 municípios IBGE<br/>+ detecção de homônimos"]
+    AG --> CAT["CatalogService<br/>Sondas O(1) de datasets<br/>carregados vs. catalogados"]
+    AG --> GEM["Google Gemini<br/>google-genai + Pydantic<br/>Structured Outputs"]
+    GEM --> GUARD["SQLGuard (sqlglot)<br/>SELECT/WITH + allowlist<br/>+ isolamento de datasets"]
+    GUARD --> DB["PostgreSQL READ ONLY<br/>vw_clima_municipal<br/>statement_timeout + max_rows"]
+    DB --> CH["Gráficos Altair<br/>+ Tabela + CSV/Parquet<br/>+ Auditoria SQL"]
+    CH --> UI
+```
 
-Para eliminar esse requisito para quem tem a necessidade de utilizar esses dados, o projeto foi dividido em duas etapas: 
+### Principais Características
 
-* A organização dos dados espalhados em um banco estruturado; 
-* A criação de um tradutor  (Text-to-SQL) que entende o que o usuário quer em relação aos dados, escreve o código SQL sozinho, consulta o banco e devolve a resposta pronta. (Este repositório.)
+- **Arquitetura *White-Box* e Multi-Dataset Segura:**
+  - Introspecção leve e cacheada (`catalog.py`) via sondas `EXISTS` O(1) sobre a chave primária `(id_dataset, codigo_ibge, data_ref)` + `log_ingestao`, identificando automaticamente quais datasets estão carregados, suas janelas temporais e variáveis disponíveis — sem rodar `COUNT(*)` sobre centenas de milhões de linhas.
+  - **Isolamento obrigatório de datasets:** o `SQLGuard` impede consultas climáticas que misturem observacional (`br-dwgd`) com projeções (`cmip6-historical-*`). Quando a fonte não é informada, `br-dwgd` é usado como padrão e citado explicitamente na resposta.
+  - **Otimizado para *partition pruning*:** prompts orientam filtros de data por intervalo (`data_ref >= ... AND data_ref < ...`) e uso direto de `codigo_ibge`.
+- **Segurança em Profundidade (Read-Only):**
+  - Validação determinística da AST via `sqlglot` (`SELECT`/`WITH` apenas, bloqueio de DML/DDL, múltiplos statements, funções administrativas `pg_*`/`dblink`, *allowlist* estrita de tabelas/views e limite automático de linhas).
+  - Execução no PostgreSQL dentro de transação explícita `SET TRANSACTION READ ONLY` com `statement_timeout` configurável.
+- **Inteligência Geográfica e Conversacional:**
+  - Normalização de nomes idêntica à tabela `municipio.nome_normalizado` do `climate-database-sql`.
+  - Detecção automática de **municípios homônimos** entre UFs (ex.: *Bonito* em BA/MS/PA/PE), solicitando desambiguação antes de consultar o banco.
+  - Memória conversacional para perguntas de acompanhamento (*"E em 2021?"*, *"Agora compare com o CMIP6"*).
+  - Autocorreção controlada de SQL (até `TEXT2CLIMA_MAX_SQL_RETRIES` tentativas) em caso de erro de validação ou do PostgreSQL.
+- **Experiência Completa para Pesquisa (UI + CLI + Eval):**
+  - Interface Streamlit com alternância entre `climate_db` (`full`) e `climate_db_sample` (`sample`), catálogo lateral ao vivo, gráficos interativos **Altair**, tabelas, download em **CSV / Parquet** e painel de **Auditoria Técnica**.
+  - CLI `text2clima` com verificação de ambiente (`check`), inspeção de catálogo (`catalog`), consulta rápida (`ask`), abertura da interface (`ui`) e avaliação automatizada sobre o *eval set* (`eval`).
 
-## Engenharia de Dados
-A base do projeto já está construída e populada, e o desenvolvimento dessas partes encontra-se em dois repositórios distintos ([special-coffee-climate-change [1]](https://github.com/matheus-naves47/special-coffee-climate-change) e [climate-database-sql [2]](https://github.com/matheus-naves47/climate-database-sql)):
-* Extração dos dados brutos em formato NetCDF utilizando linguagem R. [1]
-* Processamento e armazenamento em arquivos particionados (Parquet). [1]
-* Desenvolvimento de um pipeline de ingestão em Python (usando pandas e SQLAlchemy) que trata os dados, corrige inconsistências de nomenclatura e alimenta um banco de dados PostgreSQL. [2]
-* Modelagem do banco de dados separando as informações de cadastro (Regiões e Municípios) das bilhões de medições climáticas diárias (precipitação, temperaturas, evapotranspiração, etc.), garantindo alta performance nas consultas. [2]
+---
 
-## Desenvolvimento Atual
-Atualmente, o projeto foca na construção da interface de consumo e na integração com inteligência artificial, contemplando as seguintes implementações:
-* Integração com a API do Google Gemini utilizando o framework LangChain.
-* Desenvolvimento de um agente Text-to-SQL que converte perguntas em português (ex: "Qual foi a média de chuva no Cerrado Mineiro no inverno de 2020?") em consultas diretas no banco de dados.
-* Adoção de uma arquitetura "White-Box" (caixa branca) para o agente. A fim de contornar problemas de latência (consultas superiores a 8 minutos) causados pela reflexão automática de metadados em bancos massivos, o esquema do banco de dados foi mapeado de forma estática no prompt. Essa abordagem reduziu o tempo de resposta para cerca de 3 segundos.
-* Construção de uma interface visual de chat utilizando Streamlit, para que os usuários interajam com os dados de forma fluida.
-* Inclusão de um recurso de auditabilidade na interface, permitindo que o pesquisador expanda os detalhes técnicos de cada resposta para verificar a exatidão do código SQL gerado e conferir os dados brutos extraídos do PostgreSQL.
+## Estrutura do Repositório
 
-## Tecnologias Utilizadas
-* **Manipulação de Dados:** R, Python, Pandas, PyArrow
-* **Banco de Dados:** PostgreSQL, SQLAlchemy, psycopg2
-* **Inteligência Artificial:** Google Gemini API (modelo Flash Lite), LangChain
-* **Interface (Frontend):** Streamlit
+```text
+text2clima/
+├── pyproject.toml                  # Empacotamento PEP 621, ruff, pytest e CLI text2clima
+├── .env.example                    # Variáveis PostgreSQL (compatível com climate-database-sql) e Gemini
+├── eval/
+│   └── benchmark_questions.yaml    # Conjunto de avaliação Text-to-SQL (modos sample e full)
+├── src/text2clima/
+│   ├── config.py                   # Configurações (.env), modos sample/full e constantes canônicas
+│   ├── sql_guard.py                # Validação AST (sqlglot): read-only, allowlist e isolamento de datasets
+│   ├── db.py                       # Engine SQLAlchemy, transação READ ONLY e statement_timeout
+│   ├── catalog.py                  # Introspecção O(1) de dataset_climatico e log_ingestao
+│   ├── resolver.py                 # Normalização IBGE e resolução de municípios/homônimos
+│   ├── schemas.py                  # Contratos Pydantic (SQLPlan, ChartSpec, AgentResponse)
+│   ├── prompts.py                  # Schema curado, regras climáticas e exemplos few-shot
+│   ├── llm.py                      # Cliente google-genai com Structured Outputs nativos
+│   ├── agent.py                    # Orquestrador: memória, guardrails, autocorreção e síntese
+│   ├── charts.py                   # Construtor seguro de gráficos interativos Altair
+│   ├── cli.py                      # CLI `text2clima` (check, catalog, ask, ui, eval)
+│   └── ui/
+│       └── app.py                  # Interface Streamlit completa
+└── tests/
+    ├── test_config.py
+    ├── test_sql_guard.py
+    ├── test_resolver.py
+    ├── test_agent_unit.py
+    ├── test_charts.py
+    └── test_integration_sample_db.py
+```
 
-## Passos para Execução 
+---
 
-1. **Clonar o repositório:**
+## Instalação e Configuração
+
+### Pré-requisitos
+- **Python >= 3.11**
+- Banco PostgreSQL populado pelo [`climate-database-sql`](https://github.com/matheus-naves47/climate-database-sql) (`climate_db_sample` para testes ou `climate_db` completo)
+- Chave de API do Google Gemini (`GEMINI_API_KEY`)
+
+### Setup do ambiente
+
 ```bash
 git clone https://github.com/matheus-naves47/text2clima.git
 cd text2clima
+
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+
+cp .env.example .env
+# Edite .env com POSTGRES_PASSWORD, GEMINI_API_KEY e GEMINI_MODEL
 ```
 
-2. **Criar e ativar o ambiente virtual:**
+---
+
+## Guia de Uso (`text2clima`)
+
+### 1. Verificar conexões e catálogo
 ```bash
-python -m venv .env
-source .env/bin/activate 
+# Validar PostgreSQL + catálogo + Gemini API
+text2clima check --mode sample
+text2clima check --mode full
+
+# Listar datasets carregados vs. catalogados
+text2clima catalog --mode full
 ```
 
-3. **Instalar as dependências:**
+### 2. Abrir a interface web (Streamlit)
 ```bash
-pip install -r requirements.txt
+text2clima ui --mode full
+# ou sobre a base de amostra:
+text2clima ui --mode sample
 ```
 
-4. **Configurar as variáveis de ambiente:**
-No arquivo `.environment`, inserir as credenciais do banco de dados local e da API do Google.
-```env
-GEMINI_API_KEY="chave"
-DATABASE_URL="postgresql+psycopg2://usuario:senha@localhost:5432/nome_do_banco"
-```
-
-5. **Iniciar a interface gráfica:**
+### 3. Consultas rápidas pelo terminal
 ```bash
-streamlit run src/app.py
+text2clima ask "Qual foi a precipitação mensal em Varginha/MG em 2020?" --mode full --show-sql
+text2clima ask "Compare a Tmax média anual de Londrina/PR entre BR-DWGD e CMIP6 de 2000 a 2014." --mode full --show-sql
 ```
 
+### 4. Executar benchmark de avaliação (*eval set*)
+```bash
+text2clima eval --mode sample
+text2clima eval --mode full
+```
+
+---
+
+## Testes e Qualidade de Código
+
+```bash
+# Linter (mesmas regras dos repositórios irmãos)
+ruff check src tests
+
+# Testes unitários (100% offline, sem banco nem API key)
+pytest -v -m "not integration"
+
+# Testes de integração contra climate_db_sample (PostgreSQL local)
+pytest -v -m integration
+```
